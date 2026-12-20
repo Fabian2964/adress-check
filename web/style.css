@@ -36,7 +36,14 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-of
 .fig{border-top:3px solid var(--ink);padding-top:8px}
 .fig b{display:block;font-family:Literata,Georgia,serif;font-size:34px;line-height:1.05}
 .fig span{display:block;font-size:14px;color:var(--mute);line-height:1.35;margin-top:4px}
-.fig .d{font-weight:700}
+.fig .d{font-weight:700;color:var(--ink)}
+.sharebtn{margin-top:18px;font:700 15px "Source Sans 3",sans-serif;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink);cursor:pointer}
+.use{font-size:15px;border-left:3px solid var(--hi);padding-left:10px;margin:14px 0 8px}
+.src{font-size:13px;color:var(--mute);margin:6px 0 0}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.facts span{display:block;font-size:13px;color:var(--mute);line-height:1.3}
+.facts b{display:block;font-family:Literata,Georgia,serif;font-size:22px;line-height:1.2}
+.facts small{font-size:13px;color:var(--mute)}
 .up{color:var(--hi)}.down{color:var(--acc)}
 .mapwrap{position:relative}
 #map{height:min(70vh,540px);border-radius:4px;background:var(--soft)}
@@ -58,8 +65,9 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-of
 .bars .v{text-align:right;font-variant-numeric:tabular-nums}
 .stack{margin:6px 0 2px}
 .stack .row{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:10px;align-items:center;font-size:15px;margin-bottom:8px}
-.stack .bar{display:flex;height:22px;border-radius:2px;overflow:hidden;background:var(--soft)}
-.stack .bar i{display:block;height:100%}
+.stack .bar{display:flex;height:24px;border-radius:2px;overflow:hidden;background:var(--soft)}
+.stack .bar i{display:flex;align-items:center;justify-content:center;height:100%;font-style:normal}
+.stack .bar em{font-style:normal;font-size:12px;font-weight:700;color:#fff;text-shadow:0 0 3px rgb(0 0 0/.5)}
 .keys{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;color:var(--mute);margin-top:6px}
 .keys span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;background:var(--c)}
 .small{font-size:14px;color:var(--mute)}

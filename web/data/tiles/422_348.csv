@@ -1,2 +1,2 @@
-cx,cy,g,pop,age,rent,rentn,vac,own,spc,bld,gas,oil,wood,bio,hp,elec,coal,dist,none,y1,y2,y3,y4,y5,y6,y7,y8
-70,49,334,4,36.25,,,,,51.67,3,,,3,,,,,,,,,,,,,,
+cx,cy,g,pop,pop11,age,rent,rentn,vac,own,spc,bld,hh,hhs,gas,oil,wood,bio,hp,elec,coal,dist,none,y1,y2,y3,y4,y5,y6,y7,y8,a1,a2,a3,a4,a5
+70,49,334,4,3,36.25,,,,,51.67,3,3,2,,,3,,,,,,,,,,,,,,,,,,,

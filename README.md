@@ -46,10 +46,13 @@ und vom BKG bezogen werden; die Spiegel sind praktisch, aber nicht amtlich.
 
 ## Methodik und Grenzen
 
-- **Nachbarschaft** = alle Rasterzellen, deren Mittelpunkt höchstens 300 m von der Adresse entfernt ist.
+- **Nachbarschaft** = alle Rasterzellen, deren Mittelpunkt höchstens 300 m von der Adresse entfernt ist. Wohnen dort weniger als 300 Menschen oder gibt es weniger als 10 Mietwohnungen mit Angabe, wächst der Umkreis auf 500 m und dann 1 km.
+- **Rang** („teurer als 93 % der Nachbarschaften“): Die Pipeline berechnet für jede Zelle mit Mietangabe die Miete im 300-m-Umkreis und speichert je Gemeinde die 5-%-Quantile (`rq` in `gemeinden.json`, nur Gemeinden mit mindestens 20 solchen Zellen).
+- **Wandel seit 2011**: Einwohner 2022 gegen 2011, nur über Zellen, die in beiden Zensus-Runden Werte haben (Zensus 2011, 100-m-Gitter, gleiche INSPIRE-Zellen).
+- **Haushalte und Altersgruppen**: Zahl der Haushalte, Personen je Haushalt, Einwohner nach fünf Altersgruppen.
 - **Miete**: durchschnittliche Nettokaltmiete je m², gewichtet mit der Zahl der Mietwohnungen je Zelle. Bestandsmieten, Stichtag 15. Mai 2022.
 - **Leerstand**: Zellen ohne Wert sind geheim gehalten oder ohne Leerstand und zählen als 0. Der Wert ist eine Untergrenze (Deutschland 3,1 % statt amtlich 4,3 %). Vergleiche innerhalb der App sind konsistent.
-- **Eigentümerquote** wird aus Zellwerten gemittelt und liegt bundesweit über der amtlichen Quote, weil Zellen mit wenigen Wohnungen fehlen. Für Vergleiche Nachbarschaft gegen Gemeinde taugt sie, als absolute Zahl nur eingeschränkt.
+- **Eigentümerquote** wird aus Zellwerten gemittelt und liegt bundesweit über der amtlichen Quote, weil Zellen mit wenigen Wohnungen fehlen. Die App zeigt sie deshalb nur im Vergleich Nachbarschaft gegen Gemeinde.
 - **Heizung**: Wohnungen nach Energieträger. **Baujahr**: Wohngebäude nach Baujahresklasse.
 - Gemeinde einer Zelle per Punkt-in-Polygon (VG250, Stand 1. 1. 2026).
 
