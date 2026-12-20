@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adress-Check: Wie wohnt meine Straße?</title>
+<meta name="description" content="Adresse eingeben und sehen, wie in der direkten Nachbarschaft gewohnt wird: Miete, Leerstand, Heizung, Baujahr und Nachbarschaft im Vergleich zur Gemeinde und zu Deutschland. Auf Basis des Zensus 2022.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link href="style.css" rel="stylesheet">
+</head>
+<body>
+<header class="top">
+  <div class="w">
+    <p class="kick">Wohnen · Datenanalyse</p>
+    <h1>Wie wohnt meine Straße?</h1>
+    <p class="lead">Geben Sie eine Adresse ein. Wir zeigen, was Mieter in Ihrer direkten Nachbarschaft zahlen, wie viele Wohnungen leer stehen, womit geheizt wird und wie alt die Häuser sind. Im Vergleich zu Ihrer Gemeinde und zu ganz Deutschland.</p>
+    <form id="search" class="search" autocomplete="off" role="search">
+      <label for="q" class="sr">Adresse</label>
+      <input id="q" type="search" placeholder="Straße, Hausnummer, Ort" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
+      <button type="submit" class="go">Prüfen</button>
+      <ul id="sugg" role="listbox" hidden></ul>
+    </form>
+    <p class="examples">Beispiele:
+      <button type="button" data-ex="Eschersheimer Landstraße 100, Frankfurt am Main">Frankfurt-Nordend</button>
+      <button type="button" data-ex="Leopoldstraße 50, München">München-Schwabing</button>
+      <button type="button" data-ex="Taunusstraße 10, Wiesbaden">Wiesbaden-Mitte</button>
+    </p>
+  </div>
+</header>
+
+<main id="result" hidden>
+  <section class="w hero">
+    <div class="summary">
+      <p class="place" id="place"></p>
+      <h2 id="headline"></h2>
+      <p id="sumtext"></p>
+      <div class="figs" id="figs"></div>
+    </div>
+    <div class="mapwrap">
+      <div id="map" role="img" aria-label="Karte der Umgebung mit 100-Meter-Rasterzellen"></div>
+      <div class="layers" role="radiogroup" aria-label="Kartenebene" id="layers"></div>
+      <div class="legend" id="legend"></div>
+    </div>
+  </section>
+
+  <section class="w grid" id="cards"></section>
+
+  <section class="band">
+    <div class="w">
+      <h2>So lesen Sie die Zahlen</h2>
+      <div class="notes">
+        <p><b>Nachbarschaft</b> sind alle bewohnten 100-Meter-Zellen, deren Mittelpunkt höchstens 300 Meter von der Adresse entfernt liegt. Die Karte zeigt jede Zelle einzeln.</p>
+        <p><b>Stand der Daten</b> ist der Zensus-Stichtag 15. Mai 2022. Mieten sind seitdem vielerorts gestiegen. Die Werte sind Bestandsmieten, also das, was Mieter tatsächlich zahlen, nicht die Preise neuer Angebote.</p>
+        <p><b>Geheimhaltung:</b> Die Statistikämter veröffentlichen keine Werte für sehr kleine Fallzahlen. Zellen mit wenigen Wohnungen fehlen deshalb teilweise. Beim Leerstand zählen solche Zellen als null, der Wert ist eine Untergrenze.</p>
+        <p><b>Quelle:</b> Zensus 2022, Statistische Ämter des Bundes und der Länder, Datenlizenz Deutschland Namensnennung 2.0. Verwaltungsgrenzen © GeoBasis-DE / BKG 2026. Adresssuche: Photon, Kartendaten © OpenStreetMap-Mitwirkende, Karte OpenFreeMap.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<section class="w empty" id="empty">
+  <div class="teaser">
+    <div><b>100 m</b><span>feines Raster, Straße für Straße</span></div>
+    <div><b>3,1 Mio.</b><span>bewohnte Rasterzellen in ganz Deutschland</span></div>
+    <div><b>10.800</b><span>Gemeinden zum Vergleich</span></div>
+  </div>
+</section>
+
+<p id="status" class="w status" role="status" aria-live="polite"></p>
+
+<footer class="w foot">Prototyp des Adress-Checks. Daten: Zensus 2022 (Stichtag 15. Mai 2022).</footer>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.12.1/proj4.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
