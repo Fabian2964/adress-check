@@ -151,7 +151,7 @@ $("search").addEventListener("submit", async e => {
   e.preventDefault();
   if (active >= 0 && sugg[active]) return pick(sugg[active]);
   const q = $("q").value.trim(); if (!q) return;
-  if (/^\d{5}$/.test(q)) { sugg = []; showSugg(); return plzSearch(q).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); }); }
+  if (/^\d{5}$/.test(q)) { sugg = []; showSugg(); return run(plzSearch(q)).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); }); }
   status("Suche Adresse …");
   try { const r = await geocode(q); r.length ? pick(r[0]) : status("Diese Adresse haben wir nicht gefunden. Bitte mit Ort versuchen.", true); }
   catch (e) { if (e.name !== "AbortError") status(e.message, true); }
@@ -159,7 +159,15 @@ $("search").addEventListener("submit", async e => {
 document.querySelectorAll("[data-ex]").forEach(b => b.addEventListener("click", () => { $("q").value = b.dataset.ex; $("search").requestSubmit(); }));
 document.addEventListener("click", e => { if (!e.target.closest(".search")) { sugg = []; showSugg(); } });
 
-function status(t, err) { const s = $("status"); s.textContent = t || ""; s.className = "w status" + (err ? " err" : ""); }
+// Ladezustand am Prüfen-Knopf, Tastatur schließen, Ergebnis in den Blick holen
+const run = p => { $("go").setAttribute("aria-busy", "true"); return p.finally(() => $("go").removeAttribute("aria-busy")); };
+const reduce = matchMedia("(prefers-reduced-motion:reduce)");
+function reveal() {
+  $("q").blur();
+  requestAnimationFrame(() => $("result").scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}));
+}
+new IntersectionObserver(([e]) => document.querySelector(".searchbar").classList.toggle("stuck", !e.isIntersecting)).observe(document.querySelector(".top"));
+function status(t, err) { const s = $("status"); s.textContent = t || ""; s.className = "status" + (err ? " err" : ""); }
 
 function setURL(k, v) {
   const url = new URL(location.href);
@@ -171,7 +179,7 @@ function pick(s) {
   sugg = []; showSugg(); $("choose").hidden = true;
   $("q").value = [s.head, s.sub].filter(Boolean).join(", ");
   setURL({adresse: $("q").value});
-  analyse(s).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
+  run(analyse(s)).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
 }
 
 // ---------------- Analyse ----------------
@@ -201,6 +209,7 @@ async function analyse(s) {
   $("result").hidden = false;
   render();
   drawMap();
+  reveal();
 }
 
 // ---------------- PLZ: direkt die Werte der Gemeinde ----------------
@@ -235,10 +244,11 @@ async function plzSearch(plz, gi) {
   $("result").hidden = false;
   render();
   drawMap();
+  reveal();
 }
 $("choose").addEventListener("click", e => {
   const b = e.target.closest("button[data-g]"); if (!b) return;
-  plzSearch($("q").value.trim(), +b.dataset.g).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
+  run(plzSearch($("q").value.trim(), +b.dataset.g)).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
 });
 
 const delta = (a, b) => a != null && b ? (a / b - 1) * 100 : null;
@@ -376,7 +386,7 @@ $("share").addEventListener("click", async () => {
   const data = {title: "Adress-Check: " + $("headline").textContent, text: $("headline").textContent, url: location.href};
   try {
     if (navigator.share) await navigator.share(data);
-    else { await navigator.clipboard.writeText(location.href); $("share").textContent = "Link kopiert"; setTimeout(() => $("share").textContent = "Ergebnis teilen", 2000); }
+    else { const t = $("share").querySelector("span"); await navigator.clipboard.writeText(location.href); t.textContent = "Link kopiert"; setTimeout(() => t.textContent = "Ergebnis teilen", 2000); }
   } catch (e) { /* abgebrochen */ }
 });
 
