@@ -15,10 +15,10 @@
   <div class="w">
     <p class="kick">Wohnen · Datenanalyse</p>
     <h1>Wie wohnt meine Straße?</h1>
-    <p class="lead">Geben Sie eine Adresse ein. Wir zeigen, was Mieter in Ihrer direkten Nachbarschaft zahlen, wie viele Wohnungen leer stehen, womit geheizt wird und wie alt die Häuser sind. Im Vergleich zu Ihrer Gemeinde und zu ganz Deutschland.</p>
+    <p class="lead">Geben Sie eine Adresse ein. Wir zeigen, was Mieter in Ihrer direkten Nachbarschaft zahlen, wie viele Wohnungen leer stehen, womit geheizt wird und wie alt die Häuser sind. Im Vergleich zu Ihrer Gemeinde und zu ganz Deutschland. Oder geben Sie nur Ihre Postleitzahl ein und sehen die Werte Ihrer Gemeinde.</p>
     <form id="search" class="search" autocomplete="off" role="search">
-      <label for="q" class="sr">Adresse</label>
-      <input id="q" type="search" placeholder="Straße, Hausnummer, Ort" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
+      <label for="q" class="sr">Adresse oder Postleitzahl</label>
+      <input id="q" type="search" placeholder="Straße, Hausnummer, Ort oder Postleitzahl" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
       <button type="submit" class="go">Prüfen</button>
       <ul id="sugg" role="listbox" hidden></ul>
     </form>
@@ -26,7 +26,9 @@
       <button type="button" data-ex="Eschersheimer Landstraße 100, Frankfurt am Main">Frankfurt-Nordend</button>
       <button type="button" data-ex="Leopoldstraße 50, München">München-Schwabing</button>
       <button type="button" data-ex="Taunusstraße 10, Wiesbaden">Wiesbaden-Mitte</button>
+      <button type="button" data-ex="61348">PLZ 61348</button>
     </p>
+    <div id="choose" class="choose" hidden></div>
   </div>
 </header>
 
@@ -55,8 +57,10 @@
         <p><b>Nachbarschaft</b> sind alle bewohnten 100-Meter-Zellen, deren Mittelpunkt höchstens 300 Meter von der Adresse entfernt liegt. Wo zu wenige Menschen wohnen, etwa auf dem Land, wächst der Umkreis auf 500 Meter oder einen Kilometer. Die Karte zeigt jede Zelle einzeln.</p>
         <p><b>Stand der Daten</b> ist der Zensus-Stichtag 15. Mai 2022. Mieten sind seitdem vielerorts gestiegen. Die Werte sind Bestandsmieten, also das, was Mieter tatsächlich zahlen, nicht die Preise neuer Angebote.</p>
         <p><b>Geheimhaltung:</b> Die Statistikämter veröffentlichen keine Werte für sehr kleine Fallzahlen. Zellen mit wenigen Wohnungen fehlen deshalb teilweise. Beim Leerstand zählen solche Zellen als null, der Wert ist eine Untergrenze.</p>
+        <p><b>Seit 2022:</b> Einwohnerzahlen stammen aus dem Gemeindeverzeichnis des Statistischen Bundesamts (Stand 31. Dezember 2025 und 2024, fortgeschrieben auf Basis des Zensus 2022). Ältere Ausgaben beruhen noch auf dem Zensus 2011 und lassen sich nicht vergleichen, deshalb zeigen wir die Veränderung im Jahr 2025. Angebotsmieten sind qualitätsbereinigte Preise aus Wohnungsinseraten (RWI-GEO-REDX). Für kleine Gemeinden mit zu wenigen Inseraten gilt der Wert des Landkreises. Neuere Zahlen zu Leerstand, Heizung und Baujahr gibt es für einzelne Gemeinden noch nicht.</p>
+        <p><b>Postleitzahl:</b> Wer nur die Postleitzahl eingibt, sieht die Werte der ganzen Gemeinde im Vergleich zum Bundesland. Gehört eine Postleitzahl zu mehreren Gemeinden, fragen wir nach. Die Zuordnung beruht darauf, wo im Postleitzahlgebiet laut Zensus Menschen wohnen.</p>
         <p><b>Rang:</b> Für jede bewohnte Zelle einer Gemeinde berechnen wir die Miete im 300-Meter-Umkreis. „Teurer als 85 % der Nachbarschaften“ heißt, dass 85 % dieser Werte niedriger liegen. <b>Wandel seit 2011</b> vergleicht nur Zellen, die in beiden Zensus-Runden Werte haben.</p>
-        <p><b>Quelle:</b> Zensus 2022, Statistische Ämter des Bundes und der Länder, Datenlizenz Deutschland Namensnennung 2.0. Verwaltungsgrenzen © GeoBasis-DE / BKG 2026. Adresssuche: Photon, Kartendaten © OpenStreetMap-Mitwirkende, Karte OpenFreeMap.</p>
+        <p><b>Quelle:</b> Zensus 2022, Statistische Ämter des Bundes und der Länder, Datenlizenz Deutschland Namensnennung 2.0. Gemeindeverzeichnis: Statistisches Bundesamt (Destatis), 2026. Angebotsmieten: RWI (2025): RWI-GEO-REDX: Regional Real Estate Price Index for Germany, 2008-11/2025, Version 17, doi:10.7807/immo:redx:puf:v17. Verwaltungsgrenzen © GeoBasis-DE / BKG 2026. Postleitzahlgebiete © OpenStreetMap-Mitwirkende (ODbL). Adresssuche: Photon, Kartendaten © OpenStreetMap-Mitwirkende, Karte OpenFreeMap.</p>
       </div>
     </div>
   </section>
@@ -72,7 +76,7 @@
 
 <p id="status" class="w status" role="status" aria-live="polite"></p>
 
-<footer class="w foot">Prototyp des Adress-Checks. Daten: Zensus 2022 (Stichtag 15. Mai 2022).</footer>
+<footer class="w foot">Prototyp des Adress-Checks. Daten: Zensus 2022 (Stichtag 15. Mai 2022), Gemeindeverzeichnis 2024 und 2025, RWI-GEO-REDX 2025.</footer>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.12.1/proj4.js"></script>

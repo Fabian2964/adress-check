@@ -39,6 +39,8 @@ const YG = [
 const tiles = new Map();
 let gemP = null;
 const gemData = () => gemP ??= fetch("data/gemeinden.json").then(r => { if (!r.ok) throw new Error("Gemeindedaten fehlen"); return r.json(); });
+let plzP = null;
+const plzData = () => plzP ??= fetch("data/plz.json").then(r => { if (!r.ok) throw new Error("PLZ-Daten fehlen"); return r.json(); });
 
 function parseTile(txt, tx, ty, cols) {
   const lines = txt.trim().split("\n");
@@ -128,7 +130,7 @@ function showSugg() {
 $("q").addEventListener("input", () => {
   clearTimeout(timer);
   const q = $("q").value.trim();
-  if (q.length < 3) { sugg = []; showSugg(); return; }
+  if (q.length < 3 || /^\d+$/.test(q)) { sugg = []; showSugg(); return; }
   timer = setTimeout(async () => {
     try { sugg = await geocode(q); active = -1; showSugg(); } catch (e) { if (e.name !== "AbortError") status(e.message, true); }
   }, 250);
@@ -149,6 +151,7 @@ $("search").addEventListener("submit", async e => {
   e.preventDefault();
   if (active >= 0 && sugg[active]) return pick(sugg[active]);
   const q = $("q").value.trim(); if (!q) return;
+  if (/^\d{5}$/.test(q)) { sugg = []; showSugg(); return plzSearch(q).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); }); }
   status("Suche Adresse …");
   try { const r = await geocode(q); r.length ? pick(r[0]) : status("Diese Adresse haben wir nicht gefunden. Bitte mit Ort versuchen.", true); }
   catch (e) { if (e.name !== "AbortError") status(e.message, true); }
@@ -158,12 +161,16 @@ document.addEventListener("click", e => { if (!e.target.closest(".search")) { su
 
 function status(t, err) { const s = $("status"); s.textContent = t || ""; s.className = "w status" + (err ? " err" : ""); }
 
-function pick(s) {
-  sugg = []; showSugg();
-  $("q").value = [s.head, s.sub].filter(Boolean).join(", ");
+function setURL(k, v) {
   const url = new URL(location.href);
-  url.searchParams.set("adresse", $("q").value);
+  ["adresse", "plz", "gemeinde"].forEach(x => url.searchParams.delete(x));
+  Object.entries(k).forEach(([a, b]) => url.searchParams.set(a, b));
   history.replaceState(null, "", url);
+}
+function pick(s) {
+  sugg = []; showSugg(); $("choose").hidden = true;
+  $("q").value = [s.head, s.sub].filter(Boolean).join(", ");
+  setURL({adresse: $("q").value});
   analyse(s).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
 }
 
@@ -186,13 +193,53 @@ async function analyse(s) {
   const gem = G.gem[home.g];
   const land = G.laender[ags.slice(0, 2)];
   const me = summarize(near);
-  current = {s, X, Y, r, cells, near, me, gem, land, de: G.de, ags};
+  const pc = s.p?.postcode && /^\d{5}$/.test(s.p.postcode) ? s.p.postcode : null;
+  const plzRec = pc ? (await plzData().catch(() => ({})))[pc] : null;
+  current = {mode: "adr", s, X, Y, r, cells, near, me, gem, land, de: G.de, deEw: G.de_ew25, deEw24: G.de_ew24, ags, plz: pc, plzRec};
   status("");
   $("empty").hidden = true;
   $("result").hidden = false;
   render();
   drawMap();
 }
+
+// ---------------- PLZ: direkt die Werte der Gemeinde ----------------
+async function plzSearch(plz, gi) {
+  status("Lade Daten …");
+  const [P, G] = await Promise.all([plzData(), gemData()]);
+  const p = P[plz];
+  if (!p) { status(`Die Postleitzahl ${plz} kennen wir nicht. Bitte prüfen oder eine Adresse eingeben.`, true); return; }
+  const opts = p.g.filter(([i]) => G.gem[i]);
+  if (gi == null && opts.length > 1) {
+    status("");
+    setURL({plz});
+    $("choose").innerHTML = `<p>Zur Postleitzahl ${esc(plz)} gehören mehrere Gemeinden. Welche meinen Sie?</p><div>${opts.map(([i, sh]) =>
+      `<button type="button" data-g="${i}">${esc(G.gem[i].name)}<small>${sh >= 0.05 ? pct(sh * 100) + " der Einwohner" : "kleiner Teil"}</small></button>`).join("")}</div>`;
+    $("choose").hidden = false;
+    $("choose").querySelector("button")?.focus();
+    return;
+  }
+  $("choose").hidden = true;
+  gi = gi ?? opts[0]?.[0];
+  if (gi == null) { status("Für diese Postleitzahl haben wir keine Gemeindedaten.", true); return; }
+  setURL({plz, gemeinde: G.codes[gi]});
+  const gem = G.gem[gi], ags = G.codes[gi];
+  const [X, Y] = p.c;
+  const [lon, lat] = toLAEA.inverse([X, Y]);
+  const R = 2500;
+  const cells = await cellsAround(X, Y, R);
+  current = {mode: "gem", s: {lon, lat, head: `${plz} ${gem.name}`}, X, Y, r: R, cells, near: [], me: gem, gem,
+    land: G.laender[ags.slice(0, 2)], de: G.de, deEw: G.de_ew25, deEw24: G.de_ew24, ags, plz, plzRec: p, plzOnly: opts.length === 1};
+  status("");
+  $("empty").hidden = true;
+  $("result").hidden = false;
+  render();
+  drawMap();
+}
+$("choose").addEventListener("click", e => {
+  const b = e.target.closest("button[data-g]"); if (!b) return;
+  plzSearch($("q").value.trim(), +b.dataset.g).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
+});
 
 const delta = (a, b) => a != null && b ? (a / b - 1) * 100 : null;
 const growth = o => o && o.pop11 ? (o.pop22b / o.pop11 - 1) * 100 : null;
@@ -207,47 +254,63 @@ function rank(v, q) {
 const vs = (a, b, name, f = pct) => a == null || b == null ? "" : `${f(a)} statt ${f(b)} in ${name}`;
 
 function render() {
-  const {s, me, gem, land, de, r} = current;
+  const {s, me, gem, land, de, r, mode} = current;
+  const G1 = mode === "gem";
   const gName = gem.name;
-  const rad = r === 1000 ? "einem Kilometer" : `${r} Metern`;
-  $("place").textContent = [s.head, s.sub].filter(Boolean).join(" · ") + " · Datenstand Zensus, Mai 2022";
+  const lName = LAND[current.ags.slice(0, 2)] || "Bundesland";
+  const meName = G1 ? gName : "Nachbarschaft";
+  const where = G1 ? `in ${gName}` : `im Umkreis von ${r === 1000 ? "einem Kilometer" : `${r} Metern`}`;
+  // Vergleichsgröße: für eine Adresse die Gemeinde, für eine Gemeinde das Land
+  const ref = G1 ? land : gem, refName = G1 ? lName : gName;
+  $("place").textContent = G1
+    ? `Postleitzahl ${current.plz} · ${gem.bez || "Gemeinde"} ${gName} · ${lName}`
+    : [s.head, s.sub].filter(Boolean).join(" · ") + " · Datenstand Zensus, Mai 2022";
 
-  const rk = me.rentn >= 10 ? rank(me.rent, gem.rq) : null;
-  const dR = delta(me.rent, gem.rent);
+  const rk = !G1 && me.rentn >= 10 ? rank(me.rent, gem.rq) : null;
+  const dR = delta(me.rent, ref.rent);
   const fos = fossil(me.heat), alt = altbau(me.years), gr = growth(me);
+  const mr = gem.mr || {}, mr22 = mr["2022"], mr25 = mr["2025"], dM = delta(mr25, mr22);
+  // Einwohner: Fortschreibung auf Zensus-2022-Basis, Vorjahresvergleich (ältere Ausgaben beruhen auf dem Zensus 2011)
+  const ew = gem.ew25, dEw = delta(ew, gem.ew24), dEwDe = delta(current.deEw, current.deEw24);
   let head;
   if (rk != null && rk >= 60) head = `Teurer als ${nf(rk)} % der Nachbarschaften in ${gName}`;
   else if (rk != null && rk <= 40) head = `Günstiger als ${nf(100 - rk)} % der Nachbarschaften in ${gName}`;
-  else if (me.rent != null && me.rentn >= 10) head = Math.abs(dR) < 3 ? `Hier zahlt man die übliche Miete von ${gName}` :
-    `Mieten hier liegen ${nf(Math.abs(dR))} % ${dR > 0 ? "über" : "unter"} dem Schnitt von ${gName}`;
-  else head = me.own != null && me.own > 60 ? "Eine Nachbarschaft der Eigentümer" : `So wohnt man hier in ${gName}`;
+  else if (me.rent != null && (G1 || me.rentn >= 10)) head = Math.abs(dR) < 3
+    ? (G1 ? `In ${gName} zahlt man Mieten wie im Schnitt von ${lName}` : `Hier zahlt man die übliche Miete von ${gName}`)
+    : `Mieten ${G1 ? "in " + gName : "hier"} liegen ${nf(Math.abs(dR))} % ${dR > 0 ? "über" : "unter"} dem Schnitt von ${refName}`;
+  else head = me.own != null && me.own > 60 ? (G1 ? `${gName}: eine Gemeinde der Eigentümer` : "Eine Nachbarschaft der Eigentümer") : `So wohnt man in ${gName}`;
   $("headline").textContent = head;
 
   const bits = [];
-  if (me.rent != null) bits.push(`Mieter im Umkreis von ${rad} zahlten im Mai 2022 im Schnitt ${eur(me.rent)} kalt je Quadratmeter, ${gName} lag bei ${eur(gem.rent)}.`);
+  if (me.rent != null) bits.push(G1
+    ? `Mieter in ${gName} zahlten im Mai 2022 im Schnitt ${eur(me.rent)} kalt je Quadratmeter, in ${lName} waren es ${eur(land.rent)}.`
+    : `Mieter ${where} zahlten im Mai 2022 im Schnitt ${eur(me.rent)} kalt je Quadratmeter, ${gName} lag bei ${eur(gem.rent)}.`);
+  if (dM != null) bits.push(`Wer 2025 in ${current.gem.mrk ? "der Gegend" : gName} eine Wohnung suchte, fand Angebote für ${eur(mr25)} je Quadratmeter, ${nf(Math.abs(dM))} % ${dM >= 0 ? "mehr" : "weniger"} als 2022.`);
   if (fos != null) bits.push(`${pct(fos)} der Wohnungen heizen mit Gas oder Öl.`);
   if (alt != null) bits.push(alt >= 50 ? `Mehr als die Hälfte der Häuser stammt aus der Zeit vor 1949.` : `${pct(alt)} der Häuser wurden vor 1949 gebaut.`);
-  if (gr != null && Math.abs(gr) >= 2) bits.push(`Seit 2011 ist die Nachbarschaft um ${nf(Math.abs(gr))} % ${gr > 0 ? "gewachsen" : "geschrumpft"}.`);
+  if (!G1 && gr != null && Math.abs(gr) >= 2) bits.push(`Seit 2011 ist die Nachbarschaft um ${nf(Math.abs(gr))} % ${gr > 0 ? "gewachsen" : "geschrumpft"}.`);
   $("sumtext").textContent = bits.join(" ");
 
+  const sign = (v, d = 0) => (v > 0 ? "+" : v < 0 ? "−" : "±") + pct(Math.abs(v), d);
   const fig = (v, l, sub) => `<div class="fig"><b>${v}</b><span>${esc(l)}</span>${sub ? `<span class="d">${esc(sub)}</span>` : ""}</div>`;
-  $("figs").innerHTML = [
-    fig(me.rent != null ? eur(me.rent) : "–", "Nettokaltmiete je m², Mai 2022",
-      rk != null ? `teurer als ${nf(rk)} % der Nachbarschaften in ${gName}` : vs(me.rent, gem.rent, gName, eur)),
-    fig(pct(me.vac, 1), "Wohnungen standen leer, Mai 2022", vs(me.vac, gem.vac, gName, v => pct(v, 1))),
-    fig(pct(fos), "heizen mit Gas oder Öl, Mai 2022", vs(fos, fossil(gem.heat), gName)),
-    fig(gr == null ? "–" : (gr > 0 ? "+" : "−") + pct(Math.abs(gr)), "Einwohner seit 2011", gr == null ? "" : `${gName}: ${growth(gem) >= 0 ? "+" : "−"}${pct(Math.abs(growth(gem)))}`),
-  ].join("");
+  const fRent = fig(me.rent != null ? eur(me.rent) : "–", "Nettokaltmiete je m², Mai 2022",
+    rk != null ? `teurer als ${nf(rk)} % der Nachbarschaften in ${gName}` : vs(me.rent, ref.rent, refName, eur));
+  const fVac = fig(pct(me.vac, 1), "Wohnungen standen leer, Mai 2022", vs(me.vac, ref.vac, refName, v => pct(v, 1)));
+  const fFos = fig(pct(fos), "heizen mit Gas oder Öl, Mai 2022", vs(fos, fossil(ref.heat), refName));
+  const fAsk = fig(mr25 != null ? eur(mr25) : "–", `Angebotsmiete je m², 2025${gem.mrk ? ", Kreis" : ""}`, dM != null ? `${sign(dM)} seit 2022` : "");
+  $("figs").innerHTML = (G1
+    ? [fRent, fAsk, fVac, fig(ew != null ? nf(ew) : "–", "Einwohner Ende 2025", dEw != null ? `${sign(dEw, 1)} im Jahr 2025` : "")]
+    : [fRent, fVac, fFos, fig(gr == null ? "–" : sign(gr), "Einwohner seit 2011", gr == null ? "" : `${gName}: ${sign(growth(gem))}`)]
+  ).join("");
 
-  const lName = LAND[current.ags.slice(0, 2)] || "Bundesland";
   const rows = (f, fmt, set = "all") => {
-    const r0 = [["Nachbarschaft", f(me), true], [gName, f(gem)]];
-    const rr = set === "all" ? [...r0, [lName, f(land)], ["Deutschland", f(de)]] : r0;
+    const r0 = G1 ? [[gName, f(gem), true], [lName, f(land)]] : [["Nachbarschaft", f(me), true], [gName, f(gem)]];
+    const rr = set === "all" ? [...r0, ...(G1 ? [] : [[lName, f(land)]]), ["Deutschland", f(de)]] : r0;
     const m = Math.max(...rr.map(x => x[1] || 0)) * 1.1;
     return `<div class="bars">${rr.map(([l, v, mine]) => `<span class="${mine ? "me" : ""}">${esc(l)}</span><span class="t ${mine ? "me" : ""}"><i style="width:${v == null || !m ? 0 : Math.min(100, v / m * 100)}%"></i></span><span class="v ${mine ? "me" : ""}">${fmt(v)}</span>`).join("")}</div>`;
   };
   const stack = (groups, get) => {
-    const rr = [["Nachbarschaft", get(me)], [gName, get(gem)], ["Deutschland", get(de)]];
+    const rr = G1 ? [[gName, get(gem)], [lName, get(land)], ["Deutschland", get(de)]] : [["Nachbarschaft", get(me)], [gName, get(gem)], ["Deutschland", get(de)]];
     return `<div class="stack">${rr.map(([l, o]) => {
       const sh = shares(o, groups);
       return `<div class="row"><span>${esc(l)}</span><div class="bar">${sh ? sh.map((v, i) => `<i style="width:${v}%;background:${groups[i].c}" title="${esc(groups[i].k)}: ${nf(v)} %">${v >= 14 ? `<em>${nf(v)}</em>` : ""}</i>`).join("") : ""}</div></div>`;
@@ -259,31 +322,53 @@ function render() {
   const old = (() => { const sh = shares(me.ages, AG); return sh ? sh[4] : null; })();
   const kids = (() => { const sh = shares(me.ages, AG); return sh ? sh[0] : null; })();
 
+  // Seit 2022: Einwohner (Gemeindeverzeichnis) und Angebotsmieten (RWI-GEO-REDX)
+  const yrs = Object.keys(mr).sort();
+  const pm = current.plzRec?.mr || {}, pm22 = pm["2022"], pm25 = pm["2025"];
+  const since = {h: G1 ? `Seit 2022 in ${gName}` : `Seit 2022 in Ihrer Gemeinde`,
+    say: `Der Zensus zeigt den Stand vom Mai 2022. Für ${gName} gibt es neuere Zahlen: Einwohner bis Ende 2025 und Angebotsmieten aus Inseraten bis 2025.`,
+    body: `<div class="facts wide">${[
+      ["Einwohner Ende 2025", ew != null ? nf(ew) : "–", dEw != null ? `${sign(dEw, 1)} gegenüber 2024 (Deutschland ${sign(dEwDe, 1)})` : ""],
+      [`Angebotsmiete 2025${gem.mrk ? " im Kreis" : ""}`, mr25 != null ? eur(mr25) : "–", dM != null ? `${sign(dM)} seit 2022 (${eur(mr22)})` : ""],
+      ...(pm25 != null ? [[`Angebotsmiete 2025 in PLZ ${current.plz}`, eur(pm25), pm22 != null ? `${sign(delta(pm25, pm22))} seit 2022 (${eur(pm22)})` : ""]] : []),
+    ].map(([l, a, b]) => `<div><span>${esc(l)}</span><b>${esc(a)}</b><small>${esc(b)}</small></div>`).join("")}</div>` +
+    (yrs.length > 1 ? (() => {
+      const m = Math.max(...yrs.map(y => mr[y])) * 1.1;
+      return `<p class="sub">Angebotsmiete je m² ${gem.mrk ? "im Landkreis" : "in " + esc(gName)}, Jahr für Jahr</p><div class="bars">${yrs.map(y =>
+        `<span class="${y === "2025" ? "me" : ""}">${y}</span><span class="t ${y === "2025" ? "me" : ""}"><i style="width:${mr[y] / m * 100}%"></i></span><span class="v ${y === "2025" ? "me" : ""}">${eur(mr[y])}</span>`).join("")}</div>`;
+    })() : ""),
+    use: `Angebotsmieten sind die Preise in Inseraten für Wohnungen, die neu vermietet werden. Sie liegen meist deutlich über dem, was Mieter im Bestand zahlen.${gem.mrk ? ` Für ${gName} gibt es zu wenige Inserate für einen eigenen Wert, deshalb gilt der Wert des Landkreises.` : ""}${dM == null ? " Für diese Gegend reichen die Inserate nicht für einen Vergleich." : ""}`,
+    src: "Quellen: Statistisches Bundesamt, Gemeindeverzeichnis, Stand 31. Dezember 2024 und 2025; RWI (2025): RWI-GEO-REDX, Version 17, Daten bis November 2025"};
+
   const cards = [
-    {h: "Miete", say: me.rent != null ? `Durchschnittliche Nettokaltmiete je Quadratmeter aus ${nf(me.rentn)} Mietwohnungen im Umkreis von ${rad}. ${rk != null ? `Damit ist die Nachbarschaft teurer als ${nf(rk)} % aller Nachbarschaften in ${gName}.` : ""}` : "Für diese Nachbarschaft weist der Zensus keine Mieten aus, meist weil es zu wenige Mietwohnungen gibt.",
+    {h: "Miete", say: me.rent != null ? (G1
+      ? `Durchschnittliche Nettokaltmiete je Quadratmeter aller Mietwohnungen in ${gName}.`
+      : `Durchschnittliche Nettokaltmiete je Quadratmeter aus ${nf(me.rentn)} Mietwohnungen ${where}. ${rk != null ? `Damit ist die Nachbarschaft teurer als ${nf(rk)} % aller Nachbarschaften in ${gName}.` : ""}`)
+      : "Hierfür weist der Zensus keine Mieten aus, meist weil es zu wenige Mietwohnungen gibt.",
       use: "Das sind Bestandsmieten von 2022, keine Angebotspreise. Für die eigene Miete ist der Mietspiegel der Stadt maßgeblich.",
       body: rows(o => o.rent, eur)},
+    since,
     {h: "Leerstand", say: "Anteil der Wohnungen, die am Stichtag leer standen. Kleine Werte halten die Statistikämter geheim, die Zahl ist deshalb eine Untergrenze.",
       use: "Fachleute halten 2 bis 3 % Leerstand für nötig, damit Umzüge möglich sind. Darunter ist der Markt angespannt.",
       body: rows(o => o.vac, v => pct(v, 1))},
-    {h: "Heizung", say: hTop ? `Die meisten Wohnungen heizen hier mit ${hTop[0]} (${pct(hTop[1])}).` : "Keine Angaben zur Heizung.",
+    {h: "Heizung", say: hTop ? `Die meisten Wohnungen heizen ${G1 ? "in " + gName : "hier"} mit ${hTop[0]} (${pct(hTop[1])}).` : "Keine Angaben zur Heizung.",
       use: "Steigende CO₂-Preise machen Gas und Öl in den kommenden Jahren teurer. Fernwärme und Wärmepumpen sind davon weniger betroffen.",
       body: stack(HG, o => o.heat)},
     {h: "Baujahr", say: yTop ? `Die meisten Wohngebäude wurden ${yTop[0] === "vor 1919" ? "vor 1919" : yTop[0] === "ab 2020" ? "ab 2020" : "zwischen " + yTop[0].replace("–", " und ")} gebaut (${pct(yTop[1])}).` : "Keine Angaben zum Baujahr.",
       use: pre79 != null ? `${pct(pre79)} der Häuser wurden bis 1978 gebaut, als es kaum Vorgaben zur Wärmedämmung gab. Dort ist der Sanierungsbedarf oft hoch.` : "",
       body: stack(YG, o => o.years)},
-    {h: "Wer hier wohnt", say: `Rund ${nf(Math.round(me.pop / 10) * 10)} Menschen in ${nf(me.hh)} Haushalten leben im Umkreis von ${rad}.${kids != null ? ` ${pct(kids)} sind Kinder und Jugendliche, ${pct(old)} sind 65 oder älter.` : ""}`,
+    {h: "Wer hier wohnt", say: `Rund ${nf(Math.round(me.pop / 10) * 10)} Menschen in ${nf(me.hh)} Haushalten lebten im Mai 2022 ${where}.${kids != null ? ` ${pct(kids)} sind Kinder und Jugendliche, ${pct(old)} sind 65 oder älter.` : ""}`,
       use: "",
       body: stack(AG, o => o.ages) + `<div class="facts">${[
-        ["Personen je Haushalt", nf(me.hhs, 1), nf(gem.hhs, 1)],
-        ["Durchschnittsalter", nf(me.age, 1) + " Jahre", nf(gem.age, 1) + " Jahre"],
-        ["Wohnfläche je Kopf", nf(me.spc) + " m²", nf(gem.spc) + " m²"],
-      ].map(([l, a, b]) => `<div><span>${esc(l)}</span><b>${esc(a)}</b><small>${esc(gName)}: ${esc(b)}</small></div>`).join("")}</div>`},
-    {h: "Eigentum", say: `In ${pct(me.own)} der bewohnten Wohnungen leben die Eigentümer selbst. In ${gName} sind es ${pct(gem.own)}.`,
+        ["Personen je Haushalt", nf(me.hhs, 1), nf(ref.hhs, 1)],
+        ["Durchschnittsalter", nf(me.age, 1) + " Jahre", nf(ref.age, 1) + " Jahre"],
+        ["Wohnfläche je Kopf", nf(me.spc) + " m²", nf(ref.spc) + " m²"],
+      ].map(([l, a, b]) => `<div><span>${esc(l)}</span><b>${esc(a)}</b><small>${esc(refName)}: ${esc(b)}</small></div>`).join("")}</div>`},
+    {h: "Eigentum", say: `In ${pct(me.own)} der bewohnten Wohnungen ${G1 ? "in " + gName + " " : ""}leben die Eigentümer selbst. In ${refName} sind es ${pct(ref.own)}.`,
       use: "Viele Eigentümer bedeuten meist eine ruhige, sesshafte Nachbarschaft. Viele Mieter heißen mehr Wechsel, aber auch mehr Wohnungsangebot.",
       body: rows(o => o.own, v => pct(v), "gem")},
   ];
-  $("cards").innerHTML = cards.map(c => `<article class="card"><h3>${esc(c.h)}</h3><p class="say">${esc(c.say)}</p>${c.body}${c.use ? `<p class="use">${esc(c.use)}</p>` : ""}<p class="src">Quelle: Zensus 2022, Stichtag 15. Mai 2022</p></article>`).join("");
+  $("cards").innerHTML = cards.map(c => `<article class="card"><h3>${esc(c.h)}</h3><p class="say">${esc(c.say)}</p>${c.body}${c.use ? `<p class="use">${esc(c.use)}</p>` : ""}<p class="src">${esc(c.src || "Quelle: Zensus 2022, Stichtag 15. Mai 2022")}</p></article>`).join("");
 }
 
 // ---------------- Teilen ----------------
@@ -328,15 +413,17 @@ function legend() {
   const s = layer.stops;
   $("legend").innerHTML = `<span>${layer.fmt(s[0])} und weniger</span><span class="ramp">${RAMP.map(c => `<i style="background:${c}"></i>`).join("")}</span><span>über ${layer.fmt(s[s.length - 1])}</span><span>· graue Zellen: keine Angabe</span>`;
 }
+const ringData = () => current.mode === "gem" ? {type: "FeatureCollection", features: []} : circle(current.X, current.Y, current.r);
+const zoom = () => current.mode === "gem" ? 12.4 : current.r > 500 ? 13 : 14.3;
 function drawMap() {
   if (!current) return;
   legend();
-  const {cells, s, X, Y, r} = current;
+  const {cells, s} = current;
   const fc = {type: "FeatureCollection", features: cells.map(c => ({type: "Feature", properties: {v: layer.f(c), i: cells.indexOf(c)}, geometry: {type: "Polygon", coordinates: cellPoly(c)}}))};
   fc.features.forEach(f => { if (f.properties.v == null) delete f.properties.v; });
   const color = ["case", ["has", "v"], ["step", ["get", "v"], RAMP[0], ...layer.stops.flatMap((st, i) => [st, RAMP[i + 1]])], "#c8c8c8"];
   if (!map) {
-    map = new maplibregl.Map({container: "map", style: "https://tiles.openfreemap.org/styles/positron", center: [s.lon, s.lat], zoom: current.r > 500 ? 13 : 14.3, attributionControl: {compact: true}, cooperativeGestures: matchMedia("(pointer:coarse)").matches});
+    map = new maplibregl.Map({container: "map", style: "https://tiles.openfreemap.org/styles/positron", center: [s.lon, s.lat], zoom: zoom(), attributionControl: {compact: true}, cooperativeGestures: matchMedia("(pointer:coarse)").matches});
     map.addControl(new maplibregl.NavigationControl({showCompass: false}), "top-right");
     map.on("load", () => { addLayers(fc, color); });
     map.on("click", "cells", e => {
@@ -348,23 +435,28 @@ function drawMap() {
     map.on("mouseleave", "cells", () => map.getCanvas().style.cursor = "");
   } else if (map.loaded() && map.getSource("cells")) {
     map.getSource("cells").setData(fc);
-    map.getSource("ring").setData(circle(X, Y, r));
+    map.getSource("ring").setData(ringData());
     map.setPaintProperty("cells", "fill-color", color);
-    map.flyTo({center: [s.lon, s.lat], zoom: current.r > 500 ? 13 : 14.3, essential: false, duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 900});
+    map.flyTo({center: [s.lon, s.lat], zoom: zoom(), essential: false, duration: matchMedia("(prefers-reduced-motion:reduce)").matches ? 0 : 900});
   } else map.once("load", () => drawMap());
-  marker?.remove();
-  marker = new maplibregl.Marker({color: "#121212"}).setLngLat([s.lon, s.lat]).addTo(map);
+  marker?.remove(); marker = null;
+  if (current.mode !== "gem") marker = new maplibregl.Marker({color: "#121212"}).setLngLat([s.lon, s.lat]).addTo(map);
 }
 function addLayers(fc, color) {
   const before = map.getStyle().layers.find(l => l.type === "symbol")?.id;
   map.addSource("cells", {type: "geojson", data: fc});
   map.addLayer({id: "cells", type: "fill", source: "cells", paint: {"fill-color": color, "fill-opacity": 0.72, "fill-outline-color": "rgba(255,255,255,0.6)"}}, before);
-  map.addSource("ring", {type: "geojson", data: circle(current.X, current.Y, current.r)});
+  map.addSource("ring", {type: "geojson", data: ringData()});
   map.addLayer({id: "ring", type: "line", source: "ring", paint: {"line-color": "#121212", "line-width": 2, "line-dasharray": [2, 1.5]}});
 }
 
 // ---------------- Start ----------------
-const start = new URL(location.href).searchParams.get("adresse");
-if (start) { $("q").value = start; $("search").requestSubmit(); }
+const sp = new URL(location.href).searchParams;
+const start = sp.get("adresse"), sPlz = sp.get("plz"), sGem = sp.get("gemeinde");
+if (sPlz && /^\d{5}$/.test(sPlz)) {
+  $("q").value = sPlz;
+  gemData().then(G => plzSearch(sPlz, sGem && G.codes.includes(sGem) ? G.codes.indexOf(sGem) : undefined))
+    .catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
+} else if (start) { $("q").value = start; $("search").requestSubmit(); }
 gemData().catch(() => status("Die Daten konnten nicht geladen werden. Bitte die Seite über einen Webserver öffnen.", true));
 }
