@@ -2,11 +2,11 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <title>Adress-Check: Wie wohnt meine Straße?</title>
 <meta name="description" content="Adresse eingeben und sehen, wie in der direkten Nachbarschaft gewohnt wird: Miete, Leerstand, Heizung, Baujahr und Nachbarschaft im Vergleich zur Gemeinde und zu Deutschland. Auf Basis des Zensus 2022.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <link href="style.css" rel="stylesheet">
 </head>
@@ -16,21 +16,33 @@
     <p class="kick">Wohnen · Datenanalyse</p>
     <h1>Wie wohnt meine Straße?</h1>
     <p class="lead">Geben Sie eine Adresse ein. Wir zeigen, was Mieter in Ihrer direkten Nachbarschaft zahlen, wie viele Wohnungen leer stehen, womit geheizt wird und wie alt die Häuser sind. Im Vergleich zu Ihrer Gemeinde und zu ganz Deutschland. Oder geben Sie nur Ihre Postleitzahl ein und sehen die Werte Ihrer Gemeinde.</p>
+  </div>
+</header>
+
+<div class="searchbar">
+  <div class="w">
     <form id="search" class="search" autocomplete="off" role="search">
       <label for="q" class="sr">Adresse oder Postleitzahl</label>
-      <input id="q" type="search" placeholder="Straße, Hausnummer, Ort oder Postleitzahl" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
-      <button type="submit" class="go">Prüfen</button>
+      <div class="field">
+        <svg class="mag" viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 13l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="q" type="search" enterkeyhint="search" placeholder="Adresse oder Postleitzahl" aria-autocomplete="list" aria-controls="sugg" aria-expanded="false">
+      </div>
+      <button type="submit" class="go" id="go">Prüfen</button>
       <ul id="sugg" role="listbox" hidden></ul>
     </form>
-    <p class="examples">Beispiele:
+  </div>
+</div>
+
+<div class="w below">
+  <p class="examples"><span>Beispiele</span>
       <button type="button" data-ex="Eschersheimer Landstraße 100, Frankfurt am Main">Frankfurt-Nordend</button>
       <button type="button" data-ex="Leopoldstraße 50, München">München-Schwabing</button>
       <button type="button" data-ex="Taunusstraße 10, Wiesbaden">Wiesbaden-Mitte</button>
       <button type="button" data-ex="61348">PLZ 61348</button>
     </p>
-    <div id="choose" class="choose" hidden></div>
-  </div>
-</header>
+  <div id="choose" class="choose" hidden></div>
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+</div>
 
 <main id="result" hidden>
   <section class="w hero">
@@ -39,7 +51,7 @@
       <h2 id="headline"></h2>
       <p id="sumtext"></p>
       <div class="figs" id="figs"></div>
-      <button type="button" class="sharebtn" id="share">Ergebnis teilen</button>
+      <button type="button" class="sharebtn" id="share"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v11M6 6l4-4 4 4M4 10v7h12v-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Ergebnis teilen</span></button>
     </div>
     <div class="mapwrap">
       <div id="map" role="img" aria-label="Karte der Umgebung mit 100-Meter-Rasterzellen"></div>
@@ -74,7 +86,6 @@
   </div>
 </section>
 
-<p id="status" class="w status" role="status" aria-live="polite"></p>
 
 <footer class="w foot">Prototyp des Adress-Checks. Daten: Zensus 2022 (Stichtag 15. Mai 2022), Gemeindeverzeichnis 2024 und 2025, RWI-GEO-REDX 2025.</footer>
 
