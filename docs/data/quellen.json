@@ -1,0 +1,145 @@
+{
+  "hinweis": "Je Quelle: Rolle (haupt = Hauptdaten, ergaenzung = ergänzend mit sichtbarem Stand), Stand der Daten, Abrufdatum, Rhythmus, höchstes zulässiges Alter in Monaten und Prüftermin. Die Seite und die Tests lesen diese Datei.",
+  "quellen": {
+    "redx": {
+      "name": "RWI-GEO-REDX, Angebotsmieten und Kaufpreise",
+      "zitat": "RWI (2025): RWI-GEO-REDX: Regional Real Estate Price Index for Germany, 2008-11/2025. Version 17. RWI – Leibniz-Institut für Wirtschaftsforschung",
+      "url": "https://doi.org/10.7807/immo:redx:puf:v17",
+      "lizenz": "Nutzung nach Registrierung, Zitierpflicht, Meldung von Veröffentlichungen an das FDZ Ruhr; kommerzielle Nutzung vorab klären",
+      "rolle": "haupt",
+      "stand": "2025-11-30",
+      "abruf": "2026-12-21",
+      "rhythmus": "halbjährlich bis jährlich",
+      "maxAlterMonate": 24,
+      "pruefenBis": "2027-06-30",
+      "zenodoKonzept": 22654874,
+      "zenodoRecord": 22654875
+    },
+    "gv": {
+      "name": "Statistisches Bundesamt, Gemeindeverzeichnis",
+      "zitat": "Statistisches Bundesamt (Destatis), Gemeindeverzeichnis-Informationssystem, Auszüge zum 31.12.2024 und 31.12.2025",
+      "url": "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugJ/31122025_Auszug_GV.xlsx?__blob=publicationFile",
+      "lizenz": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+      "rolle": "haupt",
+      "stand": "2025-12-31",
+      "abruf": "2026-12-21",
+      "rhythmus": "jährlich, Stichtag 31.12., Veröffentlichung im Herbst des Folgejahres",
+      "maxAlterMonate": 24,
+      "pruefenBis": "2027-11-30"
+    },
+    "zensus22": {
+      "name": "Zensus 2022, 100-Meter-Gitter",
+      "zitat": "Statistische Ämter des Bundes und der Länder, Zensus 2022, Ergebnisse im 100-m-Gitter (Spiegel github.com/jslth/z22data)",
+      "url": "https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Zensus2022/_inhalt.html",
+      "lizenz": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+      "rolle": "ergaenzung",
+      "stand": "2022-05-15",
+      "abruf": "2026-12-20",
+      "rhythmus": "etwa alle zehn Jahre, nächster Zensus 2031",
+      "maxAlterMonate": 132,
+      "pruefenBis": "2027-12-31"
+    },
+    "zensus11": {
+      "name": "Zensus 2011, 100-Meter-Gitter (Einwohner)",
+      "zitat": "Statistische Ämter des Bundes und der Länder, Zensus 2011, Einwohner im 100-m-Gitter",
+      "url": "https://github.com/jslth/z22data",
+      "lizenz": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+      "rolle": "ergaenzung",
+      "stand": "2011-05-09",
+      "abruf": "2026-12-20",
+      "rhythmus": "abgeschlossen, nur Vergleich",
+      "maxAlterMonate": null,
+      "pruefenBis": "2027-12-31"
+    },
+    "vg250": {
+      "name": "Verwaltungsgrenzen VG250",
+      "zitat": "© GeoBasis-DE / BKG 2026, VG250 Stand 1. Januar 2026 (Spiegel github.com/MichaelKreil/verwaltungsgebiete)",
+      "url": "https://github.com/MichaelKreil/verwaltungsgebiete",
+      "lizenz": "Datenlizenz Deutschland – Namensnennung – Version 2.0",
+      "rolle": "ergaenzung",
+      "stand": "2026-01-01",
+      "abruf": "2026-12-20",
+      "rhythmus": "jährlich",
+      "maxAlterMonate": 24,
+      "pruefenBis": "2027-06-30"
+    },
+    "plz": {
+      "name": "Postleitzahlgebiete (OpenStreetMap)",
+      "zitat": "© OpenStreetMap-Mitwirkende, aufbereitet in github.com/B-Stefan/de_postal_codes",
+      "url": "https://github.com/B-Stefan/de_postal_codes",
+      "lizenz": "Open Database License (ODbL)",
+      "rolle": "ergaenzung",
+      "stand": "2026-12-21",
+      "abruf": "2026-12-21",
+      "rhythmus": "laufend",
+      "maxAlterMonate": 36,
+      "pruefenBis": "2027-12-31"
+    },
+    "bmv-leerstand": {
+      "name": "Berliner Mieterverein, MieterMagazin",
+      "zitat": "Berliner Mieterverein: Fluktuationsreserve von 3 Prozent für einen funktionierenden Wohnungsmarkt",
+      "url": "https://www.berliner-mieterverein.de/magazin/online/mm0612/061208b/",
+      "lizenz": "Zitat",
+      "rolle": "ergaenzung",
+      "stand": "2006-12-01",
+      "abruf": "2026-12-22",
+      "rhythmus": "einmalig",
+      "maxAlterMonate": null,
+      "pruefenBis": "2027-12-31"
+    },
+    "wschv": {
+      "name": "Erste Wärmeschutzverordnung 1977",
+      "zitat": "Baunetz Wissen: Wärmeschutzverordnung, seit 1977 Anforderungen an den Wärmeschutz von Gebäuden",
+      "url": "https://www.baunetzwissen.de/glossar/w/waermeschutzverordnung-45857",
+      "lizenz": "Zitat",
+      "rolle": "ergaenzung",
+      "stand": "1977-11-01",
+      "abruf": "2026-12-22",
+      "rhythmus": "einmalig",
+      "maxAlterMonate": null,
+      "pruefenBis": "2027-12-31"
+    },
+    "co2": {
+      "name": "ADAC, CO₂-Preis für Öl und Gas",
+      "zitat": "ADAC: CO₂-Preis 2026 im Korridor 55 bis 65 Euro je Tonne, 2027 verlängert, EU-Emissionshandel ETS 2 ab 2028 (Stand 10.11.2026)",
+      "url": "https://www.adac.de/rund-ums-haus/energie/spartipps/co2-preis-oel-gas/",
+      "lizenz": "Zitat",
+      "rolle": "haupt",
+      "stand": "2026-11-10",
+      "abruf": "2026-12-22",
+      "rhythmus": "bei Gesetzesänderung",
+      "maxAlterMonate": 12,
+      "pruefenBis": "2027-03-31"
+    }
+  },
+  "werte": {
+    "leerstandReserve": {
+      "wert": 3,
+      "einheit": "%",
+      "quelle": "bmv-leerstand",
+      "pruefenBis": "2027-12-31"
+    },
+    "waermeschutzAb": {
+      "wert": 1977,
+      "einheit": "Jahr",
+      "quelle": "wschv",
+      "pruefenBis": "2027-12-31"
+    },
+    "co2Korridor": {
+      "wert": [
+        55,
+        65
+      ],
+      "einheit": "€/t CO₂",
+      "jahr": 2026,
+      "quelle": "co2",
+      "pruefenBis": "2027-03-31"
+    },
+    "ets2Start": {
+      "wert": 2028,
+      "einheit": "Jahr",
+      "quelle": "co2",
+      "pruefenBis": "2027-03-31"
+    }
+  }
+}

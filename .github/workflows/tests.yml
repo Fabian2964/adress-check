@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_call:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Abhängigkeiten
+        run: |
+          pip install -r requirements-dev.txt
+          npm install --no-audit --no-fund
+          python -m playwright install --with-deps chromium webkit
+      - name: Format prüfen
+        run: |
+          for f in docs/*.js; do node --check "$f"; done
+          for f in docs/data/*.json; do python -m json.tool "$f" > /dev/null; done
+          python -m py_compile pipeline/*.py tests/*.py tests/ui/*.py
+      - name: Daten, Belege und Browser (Chromium und WebKit)
+        run: python -m pytest -q tests

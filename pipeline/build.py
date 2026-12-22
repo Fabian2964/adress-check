@@ -69,6 +69,7 @@ def read_geojson(p: Path):
 
 
 def assign_gemeinden(df: pd.DataFrame, gj) -> tuple[np.ndarray, list]:
+    # Quelle: vg250 (Gemeindegrenzen), Zellen aus zensus22 und zensus11
     from pyproj import Transformer
     from shapely import STRtree, points
     from shapely.geometry import shape

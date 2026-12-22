@@ -1,0 +1,8 @@
+{
+  "name": "adress-check",
+  "private": true,
+  "description": "Nur für Tests: axe-core prüft die Barrierefreiheit in den Browsertests.",
+  "devDependencies": {
+    "axe-core": "4.11.0"
+  }
+}
