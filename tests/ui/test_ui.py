@@ -64,6 +64,8 @@ def page(browser, server, width=390, dark=False, path="/"):
 def axe(pg):
     if not AXE:
         pytest.skip("axe-core fehlt (npm ci)")
+    # Einblend-Animationen abwarten, sonst misst axe Mischfarben (in WebKit beobachtet)
+    pg.evaluate("Promise.all(document.getAnimations().map(a => a.finished))")
     pg.add_script_tag(path=str(AXE))
     res = pg.evaluate("""() => axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']},
                          rules: {'region': {enabled: false}}})""")
