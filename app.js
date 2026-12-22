@@ -7,8 +7,11 @@ const nf = (v, d = 0) => v == null || isNaN(v) ? "–" : v.toLocaleString("de-DE
 const pct = (v, d = 0) => v == null || isNaN(v) ? "–" : nf(v, d) + " %";
 const eur = v => v == null || isNaN(v) ? "–" : nf(v, 2) + " €";
 
-proj4.defs("EPSG:3035", "+proj=laea +lat_0=52 +lon_0=10 +x_0=4321000 +y_0=3210000 +ellps=GRS80 +units=m +no_defs");
-const toLAEA = proj4("EPSG:4326", "EPSG:3035");
+const toLAEA = LAEA; // laea.js: EPSG:3035 ohne Bibliothek
+
+// Aktuelle Daten (Angebotsmieten, Einwohner) stehen vorn, der Zensus 2022 ergänzt mit sichtbarem Stand.
+// Auf false setzen, um wieder mit dem Zensus-Rang zu beginnen.
+const NEW_FIRST = true;
 
 const TILE = 10000, CELL = 100, NEAR = 300, MAPR = 1500;
 const HEAT = ["gas", "oil", "wood", "bio", "hp", "elec", "coal", "dist", "none"];
@@ -38,7 +41,18 @@ const YG = [
 // ---------------- Daten laden ----------------
 const tiles = new Map();
 let gemP = null;
-const gemData = () => gemP ??= fetch("data/gemeinden.json").then(r => { if (!r.ok) throw new Error("Gemeindedaten fehlen"); return r.json(); });
+const gemData = () => gemP ??= fetch("data/gemeinden.json").then(r => { if (!r.ok) throw new Error("Gemeindedaten fehlen"); return r.json(); })
+  .then(G => {
+    // Kleine Gemeinden: Angebotsmieten und Kaufpreise des Kreises (einmal je Kreis gespeichert)
+    G.gem.forEach((g, i) => ["mr", "kw", "kh"].forEach(k => { if (g[k + "k"]) g[k] = G.kp?.[G.codes[i].slice(0, 5)]?.[k]; }));
+    G.lastYear = String(Math.max(...G.gem.flatMap(g => g.mr ? Object.keys(g.mr).map(Number) : []))); return G; });
+let qP = null;
+const qData = () => qP ??= fetch("data/quellen.json").then(r => r.ok ? r.json() : null).catch(() => null);
+let Q = null;
+const monthsSince = d => { const a = new Date(d), b = new Date(); return (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); };
+const monthYear = d => new Date(d).toLocaleDateString("de-DE", {month: "long", year: "numeric"});
+const srcLine = ids => !Q ? "" : (ids.length > 1 ? "Quellen: " : "Quelle: ") + ids.map(id => { const q = Q.quellen[id]; return q ? `${q.name}, Stand ${monthYear(q.stand)}` : id; }).join("; ");
+const W = k => Q?.werte[k]?.wert;
 let plzP = null;
 const plzData = () => plzP ??= fetch("data/plz.json").then(r => { if (!r.ok) throw new Error("PLZ-Daten fehlen"); return r.json(); });
 
@@ -99,6 +113,12 @@ const shares = (obj, groups) => {
   const vals = groups.map((g, i) => g.f ? g.f(obj) : obj[YEARS[i]]);
   const t = vals.reduce((a, b) => a + b, 0);
   return t ? vals.map(v => v / t * 100) : null;
+};
+// Schriftfarbe mit dem besseren Kontrast zur Segmentfarbe (WCAG)
+const ink = hex => {
+  const L = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4);
+  const l = .2126 * L[0] + .7152 * L[1] + .0722 * L[2];
+  return (l + .05) / .05 > 1.05 / (l + .05) ? "#000" : "#fff";
 };
 const fossil = h => { const s = shares(h, HG); return s ? s[0] + s[1] : null; };
 const altbau = y => { const s = shares(y, YG); return s ? s[0] + s[1] : null; };
@@ -164,6 +184,7 @@ const run = p => { $("go").setAttribute("aria-busy", "true"); return p.finally((
 const reduce = matchMedia("(prefers-reduced-motion:reduce)");
 function reveal() {
   $("q").blur();
+  $("tabbar").hidden = false;
   requestAnimationFrame(() => $("result").scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"}));
 }
 new IntersectionObserver(([e]) => document.querySelector(".searchbar").classList.toggle("stuck", !e.isIntersecting)).observe(document.querySelector(".top"));
@@ -203,7 +224,7 @@ async function analyse(s) {
   const me = summarize(near);
   const pc = s.p?.postcode && /^\d{5}$/.test(s.p.postcode) ? s.p.postcode : null;
   const plzRec = pc ? (await plzData().catch(() => ({})))[pc] : null;
-  current = {mode: "adr", s, X, Y, r, cells, near, me, gem, land, de: G.de, deEw: G.de_ew25, deEw24: G.de_ew24, ags, plz: pc, plzRec};
+  current = {lastYear: G.lastYear, mode: "adr", s, X, Y, r, cells, near, me, gem, land, de: G.de, deEw: G.de_ew25, deEw24: G.de_ew24, ags, plz: pc, plzRec};
   status("");
   $("empty").hidden = true;
   $("result").hidden = false;
@@ -222,8 +243,9 @@ async function plzSearch(plz, gi) {
   if (gi == null && opts.length > 1) {
     status("");
     setURL({plz});
-    $("choose").innerHTML = `<p>Zur Postleitzahl ${esc(plz)} gehören mehrere Gemeinden. Welche meinen Sie?</p><div>${opts.map(([i, sh]) =>
-      `<button type="button" data-g="${i}">${esc(G.gem[i].name)}<small>${sh >= 0.05 ? pct(sh * 100) + " der Einwohner" : "kleiner Teil"}</small></button>`).join("")}</div>`;
+    const SHOW = 6;
+    $("choose").innerHTML = `<p>Zur Postleitzahl ${esc(plz)} gehören ${opts.length} Gemeinden. Welche meinen Sie?</p><div>${opts.map(([i, sh], k) =>
+      `<button type="button" data-g="${i}"${k >= SHOW ? " hidden" : ""}>${esc(G.gem[i].name)}<small>${sh >= 0.05 ? pct(sh * 100) + " der Einwohner" : "kleiner Teil"}</small></button>`).join("")}${opts.length > SHOW ? `<button type="button" class="more" data-more>Alle ${opts.length} Gemeinden zeigen</button>` : ""}</div>`;
     $("choose").hidden = false;
     $("choose").querySelector("button")?.focus();
     return;
@@ -237,7 +259,7 @@ async function plzSearch(plz, gi) {
   const [lon, lat] = toLAEA.inverse([X, Y]);
   const R = 2500;
   const cells = await cellsAround(X, Y, R);
-  current = {mode: "gem", s: {lon, lat, head: `${plz} ${gem.name}`}, X, Y, r: R, cells, near: [], me: gem, gem,
+  current = {lastYear: G.lastYear, mode: "gem", s: {lon, lat, head: `${plz} ${gem.name}`}, X, Y, r: R, cells, near: [], me: gem, gem,
     land: G.laender[ags.slice(0, 2)], de: G.de, deEw: G.de_ew25, deEw24: G.de_ew24, ags, plz, plzRec: p, plzOnly: opts.length === 1};
   status("");
   $("empty").hidden = true;
@@ -247,6 +269,7 @@ async function plzSearch(plz, gi) {
   reveal();
 }
 $("choose").addEventListener("click", e => {
+  if (e.target.closest("[data-more]")) { $("choose").querySelectorAll("button[hidden]").forEach(b => b.hidden = false); e.target.closest("[data-more]").remove(); return; }
   const b = e.target.closest("button[data-g]"); if (!b) return;
   run(plzSearch($("q").value.trim(), +b.dataset.g)).catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
 });
@@ -274,16 +297,22 @@ function render() {
   const ref = G1 ? land : gem, refName = G1 ? lName : gName;
   $("place").textContent = G1
     ? `Postleitzahl ${current.plz} · ${gem.bez || "Gemeinde"} ${gName} · ${lName}`
-    : [s.head, s.sub].filter(Boolean).join(" · ") + " · Datenstand Zensus, Mai 2022";
+    : [s.head, s.sub].filter(Boolean).join(" · ");
 
   const rk = !G1 && me.rentn >= 10 ? rank(me.rent, gem.rq) : null;
   const dR = delta(me.rent, ref.rent);
   const fos = fossil(me.heat), alt = altbau(me.years), gr = growth(me);
-  const mr = gem.mr || {}, mr22 = mr["2022"], mr25 = mr["2025"], dM = delta(mr25, mr22);
+  // Jahre aus den Daten, damit eine neue Fassung ohne Codeänderung richtig beschriftet wird
+  const YR = current.lastYear, EY = Q?.quellen.gv?.stand.slice(0, 4) ?? "2025";
+  const mr = gem.mr || {}, mr22 = mr["2022"], mr25 = mr[YR], dM = delta(mr25, mr22);
   // Einwohner: Fortschreibung auf Zensus-2022-Basis, Vorjahresvergleich (ältere Ausgaben beruhen auf dem Zensus 2011)
   const ew = gem.ew25, dEw = delta(ew, gem.ew24), dEwDe = delta(current.deEw, current.deEw24);
+  const pmA = G1 ? {} : current.plzRec?.mr || {}; // Gemeindeansicht: Wert der Gemeinde, PLZ-Wert steht in der Karte „Aktuell“
+  const ask = pmA[YR] ?? mr25, askD = pmA[YR] != null ? delta(pmA[YR], pmA["2022"]) : dM;
+  const askWhere = pmA[YR] != null ? `im Postleitzahlgebiet ${current.plz}` : gem.mrk ? "im Landkreis" : `in ${gName}`;
   let head;
-  if (rk != null && rk >= 60) head = `Teurer als ${nf(rk)} % der Nachbarschaften in ${gName}`;
+  if (NEW_FIRST && ask != null) head = G1 ? `Neue Mietwohnungen kosten in ${gName} ${eur(ask)} je Quadratmeter` : `Neue Mietwohnungen kosten hier ${eur(ask)} je Quadratmeter`;
+  else if (rk != null && rk >= 60) head = `Teurer als ${nf(rk)} % der Nachbarschaften in ${gName}`;
   else if (rk != null && rk <= 40) head = `Günstiger als ${nf(100 - rk)} % der Nachbarschaften in ${gName}`;
   else if (me.rent != null && (G1 || me.rentn >= 10)) head = Math.abs(dR) < 3
     ? (G1 ? `In ${gName} zahlt man Mieten wie im Schnitt von ${lName}` : `Hier zahlt man die übliche Miete von ${gName}`)
@@ -292,10 +321,14 @@ function render() {
   $("headline").textContent = head;
 
   const bits = [];
-  if (me.rent != null) bits.push(G1
+  if (NEW_FIRST && ask != null) {
+    bits.push(`So viel verlangten Vermieter ${YR} in Inseraten ${askWhere}${askD != null ? `, ${nf(Math.abs(askD))} % ${askD >= 0 ? "mehr" : "weniger"} als 2022` : ""}.`);
+    if (rk != null) bits.push(`Laut Zensus vom Mai 2022 war die Nachbarschaft schon damals teurer als ${nf(rk)} % der Nachbarschaften in ${gName}.`);
+  }
+  if (me.rent != null && !(NEW_FIRST && ask != null && rk != null)) bits.push(G1
     ? `Mieter in ${gName} zahlten im Mai 2022 im Schnitt ${eur(me.rent)} kalt je Quadratmeter, in ${lName} waren es ${eur(land.rent)}.`
     : `Mieter ${where} zahlten im Mai 2022 im Schnitt ${eur(me.rent)} kalt je Quadratmeter, ${gName} lag bei ${eur(gem.rent)}.`);
-  if (dM != null) bits.push(`Wer 2025 in ${current.gem.mrk ? "der Gegend" : gName} eine Wohnung suchte, fand Angebote für ${eur(mr25)} je Quadratmeter, ${nf(Math.abs(dM))} % ${dM >= 0 ? "mehr" : "weniger"} als 2022.`);
+  if (!NEW_FIRST && dM != null) bits.push(`Wer ${YR} in ${current.gem.mrk ? "der Gegend" : gName} eine Wohnung suchte, fand Angebote für ${eur(mr25)} je Quadratmeter, ${nf(Math.abs(dM))} % ${dM >= 0 ? "mehr" : "weniger"} als 2022.`);
   if (fos != null) bits.push(`${pct(fos)} der Wohnungen heizen mit Gas oder Öl.`);
   if (alt != null) bits.push(alt >= 50 ? `Mehr als die Hälfte der Häuser stammt aus der Zeit vor 1949.` : `${pct(alt)} der Häuser wurden vor 1949 gebaut.`);
   if (!G1 && gr != null && Math.abs(gr) >= 2) bits.push(`Seit 2011 ist die Nachbarschaft um ${nf(Math.abs(gr))} % ${gr > 0 ? "gewachsen" : "geschrumpft"}.`);
@@ -307,9 +340,11 @@ function render() {
     rk != null ? `teurer als ${nf(rk)} % der Nachbarschaften in ${gName}` : vs(me.rent, ref.rent, refName, eur));
   const fVac = fig(pct(me.vac, 1), "Wohnungen standen leer, Mai 2022", vs(me.vac, ref.vac, refName, v => pct(v, 1)));
   const fFos = fig(pct(fos), "heizen mit Gas oder Öl, Mai 2022", vs(fos, fossil(ref.heat), refName));
-  const fAsk = fig(mr25 != null ? eur(mr25) : "–", `Angebotsmiete je m², 2025${gem.mrk ? ", Kreis" : ""}`, dM != null ? `${sign(dM)} seit 2022` : "");
-  $("figs").innerHTML = (G1
-    ? [fRent, fAsk, fVac, fig(ew != null ? nf(ew) : "–", "Einwohner Ende 2025", dEw != null ? `${sign(dEw, 1)} im Jahr 2025` : "")]
+  const fAsk = fig(mr25 != null ? eur(mr25) : "–", `Angebotsmiete je m², ${YR}${gem.mrk ? ", Kreis" : ""}`, dM != null ? `${sign(dM)} seit 2022` : "");
+  const fAskP = fig(ask != null ? eur(ask) : "–", `Angebotsmiete je m², ${YR}, ${pmA[YR] != null ? "PLZ " + current.plz : gem.mrk ? "Kreis" : gName}`, askD != null ? `${sign(askD)} seit 2022` : "");
+  const fEw = fig(ew != null ? nf(ew) : "–", `Einwohner Ende ${EY}`, dEw != null ? `${sign(dEw, 1)} im Jahr ${EY}` : "");
+  $("figs").innerHTML = NEW_FIRST ? (G1 ? [fAsk, fEw, fRent, fVac] : [fAskP, fRent, fVac, fFos]).join("") : (G1
+    ? [fRent, fAsk, fVac, fig(ew != null ? nf(ew) : "–", `Einwohner Ende ${EY}`, dEw != null ? `${sign(dEw, 1)} im Jahr ${EY}` : "")]
     : [fRent, fVac, fFos, fig(gr == null ? "–" : sign(gr), "Einwohner seit 2011", gr == null ? "" : `${gName}: ${sign(growth(gem))}`)]
   ).join("");
 
@@ -323,7 +358,7 @@ function render() {
     const rr = G1 ? [[gName, get(gem)], [lName, get(land)], ["Deutschland", get(de)]] : [["Nachbarschaft", get(me)], [gName, get(gem)], ["Deutschland", get(de)]];
     return `<div class="stack">${rr.map(([l, o]) => {
       const sh = shares(o, groups);
-      return `<div class="row"><span>${esc(l)}</span><div class="bar">${sh ? sh.map((v, i) => `<i style="width:${v}%;background:${groups[i].c}" title="${esc(groups[i].k)}: ${nf(v)} %">${v >= 14 ? `<em>${nf(v)}</em>` : ""}</i>`).join("") : ""}</div></div>`;
+      return `<div class="row"><span>${esc(l)}</span><div class="bar">${sh ? sh.map((v, i) => `<i style="width:${v}%;background:${groups[i].c}" title="${esc(groups[i].k)}: ${nf(v)} %">${v >= 14 ? `<em style="color:${ink(groups[i].c)}">${nf(v)}</em>` : ""}</i>`).join("") : ""}</div></div>`;
     }).join("")}</div><div class="keys">${groups.map(g => `<span style="--c:${g.c}">${esc(g.k)}</span>`).join("")}</div>`;
   };
   const top = (o, groups) => { const sh = shares(o, groups); return sh ? groups.map((g, i) => [g.k, sh[i]]).sort((a, b) => b[1] - a[1])[0] : null; };
@@ -334,21 +369,41 @@ function render() {
 
   // Seit 2022: Einwohner (Gemeindeverzeichnis) und Angebotsmieten (RWI-GEO-REDX)
   const yrs = Object.keys(mr).sort();
-  const pm = current.plzRec?.mr || {}, pm22 = pm["2022"], pm25 = pm["2025"];
-  const since = {h: G1 ? `Seit 2022 in ${gName}` : `Seit 2022 in Ihrer Gemeinde`,
-    say: `Der Zensus zeigt den Stand vom Mai 2022. Für ${gName} gibt es neuere Zahlen: Einwohner bis Ende 2025 und Angebotsmieten aus Inseraten bis 2025.`,
+  const pm = current.plzRec?.mr || {}, pm22 = pm["2022"], pm25 = pm[YR];
+  const since = {h: NEW_FIRST ? `Aktuell in ${gName}` : G1 ? `Seit 2022 in ${gName}` : `Seit 2022 in Ihrer Gemeinde`, fresh: true,
+    say: NEW_FIRST ? `Die neuesten verfügbaren Zahlen für ${gName}: Einwohner bis Ende ${EY} und Angebotsmieten aus Inseraten bis ${YR}.` : `Der Zensus zeigt den Stand vom Mai 2022. Für ${gName} gibt es neuere Zahlen: Einwohner bis Ende ${EY} und Angebotsmieten aus Inseraten bis ${YR}.`,
     body: `<div class="facts wide">${[
-      ["Einwohner Ende 2025", ew != null ? nf(ew) : "–", dEw != null ? `${sign(dEw, 1)} gegenüber 2024 (Deutschland ${sign(dEwDe, 1)})` : ""],
-      [`Angebotsmiete 2025${gem.mrk ? " im Kreis" : ""}`, mr25 != null ? eur(mr25) : "–", dM != null ? `${sign(dM)} seit 2022 (${eur(mr22)})` : ""],
-      ...(pm25 != null ? [[`Angebotsmiete 2025 in PLZ ${current.plz}`, eur(pm25), pm22 != null ? `${sign(delta(pm25, pm22))} seit 2022 (${eur(pm22)})` : ""]] : []),
+      [`Einwohner Ende ${EY}`, ew != null ? nf(ew) : "–", dEw != null ? `${sign(dEw, 1)} zum Vorjahr, Deutschland ${sign(dEwDe, 1)}` : ""],
+      [`Angebotsmiete ${YR}${gem.mrk ? " im Kreis" : ""}`, mr25 != null ? eur(mr25) : "–", dM != null ? `${sign(dM)} seit 2022` : ""],
+      ...(pm25 != null ? [[`Angebotsmiete ${YR} in PLZ ${current.plz}`, eur(pm25), pm22 != null ? `${sign(delta(pm25, pm22))} seit 2022` : ""]] : []),
     ].map(([l, a, b]) => `<div><span>${esc(l)}</span><b>${esc(a)}</b><small>${esc(b)}</small></div>`).join("")}</div>` +
     (yrs.length > 1 ? (() => {
       const m = Math.max(...yrs.map(y => mr[y])) * 1.1;
       return `<p class="sub">Angebotsmiete je m² ${gem.mrk ? "im Landkreis" : "in " + esc(gName)}, Jahr für Jahr</p><div class="bars">${yrs.map(y =>
-        `<span class="${y === "2025" ? "me" : ""}">${y}</span><span class="t ${y === "2025" ? "me" : ""}"><i style="width:${mr[y] / m * 100}%"></i></span><span class="v ${y === "2025" ? "me" : ""}">${eur(mr[y])}</span>`).join("")}</div>`;
+        `<span class="${y === YR ? "me" : ""}">${y}</span><span class="t ${y === YR ? "me" : ""}"><i style="width:${mr[y] / m * 100}%"></i></span><span class="v ${y === YR ? "me" : ""}">${eur(mr[y])}</span>`).join("")}</div>`;
     })() : ""),
     use: `Angebotsmieten sind die Preise in Inseraten für Wohnungen, die neu vermietet werden. Sie liegen meist deutlich über dem, was Mieter im Bestand zahlen.${gem.mrk ? ` Für ${gName} gibt es zu wenige Inserate für einen eigenen Wert, deshalb gilt der Wert des Landkreises.` : ""}${dM == null ? " Für diese Gegend reichen die Inserate nicht für einen Vergleich." : ""}`,
-    src: "Quellen: Statistisches Bundesamt, Gemeindeverzeichnis, Stand 31. Dezember 2024 und 2025; RWI (2025): RWI-GEO-REDX, Version 17, Daten bis November 2025"};
+    src: ["gv", "redx"]};
+
+  // Kaufpreise je m² aus Inseraten (RWI-GEO-REDX): Eigentumswohnungen (kw) und Häuser (kh)
+  const kw = gem.kw || {}, kh = gem.kh || {}, pk = current.plzRec?.kw || {};
+  const kYrs = Object.keys(kw).sort();
+  const eur0 = v => v == null ? "–" : nf(Math.round(v / 10) * 10) + " €";
+  const chg = (o, y) => { const d = delta(o[y], o["2022"]); return d == null ? "" : `${sign(d)} seit 2022`; };
+  const kauf = (kw[YR] != null || kh[YR] != null) && {h: `Kaufen in ${gName}`, fresh: true,
+    say: `Was Eigentumswohnungen und Häuser ${YR} in Inseraten je Quadratmeter Wohnfläche kosten sollten.`,
+    body: `<div class="facts wide">${[
+      [`Eigentumswohnung je m²${gem.kwk ? ", Kreis" : ""}`, eur0(kw[YR]), chg(kw, YR)],
+      [`Haus je m²${gem.khk ? ", Kreis" : ""}`, eur0(kh[YR]), chg(kh, YR)],
+      ...(pk[YR] != null ? [[`Eigentumswohnung je m², PLZ ${current.plz}`, eur0(pk[YR]), chg(pk, YR)]] : []),
+    ].map(([l, a, b]) => `<div><span>${esc(l)}</span><b>${esc(a)}</b><small>${esc(b)}</small></div>`).join("")}</div>` +
+    (kYrs.length > 1 ? (() => {
+      const m = Math.max(...kYrs.map(y => kw[y])) * 1.1;
+      return `<p class="sub">Eigentumswohnung je m² ${gem.kwk ? "im Landkreis" : "in " + esc(gName)}, Jahr für Jahr</p><div class="bars">${kYrs.map(y =>
+        `<span class="${y === YR ? "me" : ""}">${y}</span><span class="t ${y === YR ? "me" : ""}"><i style="width:${kw[y] / m * 100}%"></i></span><span class="v ${y === YR ? "me" : ""}">${eur0(kw[y])}</span>`).join("")}</div>`;
+    })() : ""),
+    use: `Das sind Angebotspreise aus Inseraten, bereinigt um Größe, Alter und Ausstattung. Notariell beurkundete Kaufpreise liegen oft darunter.${gem.kwk || gem.khk ? ` Für ${gName} gibt es zu wenige Inserate, deshalb gilt teils der Wert des Landkreises.` : ""}`,
+    src: ["redx"]};
 
   const cards = [
     {h: "Miete", say: me.rent != null ? (G1
@@ -357,15 +412,14 @@ function render() {
       : "Hierfür weist der Zensus keine Mieten aus, meist weil es zu wenige Mietwohnungen gibt.",
       use: "Das sind Bestandsmieten von 2022, keine Angebotspreise. Für die eigene Miete ist der Mietspiegel der Stadt maßgeblich.",
       body: rows(o => o.rent, eur)},
-    since,
     {h: "Leerstand", say: "Anteil der Wohnungen, die am Stichtag leer standen. Kleine Werte halten die Statistikämter geheim, die Zahl ist deshalb eine Untergrenze.",
-      use: "Fachleute halten 2 bis 3 % Leerstand für nötig, damit Umzüge möglich sind. Darunter ist der Markt angespannt.",
+      use: `Mieterverbände halten etwa ${W("leerstandReserve") ?? 3} % Leerstand für nötig, damit Umzüge möglich sind. Darunter ist der Markt angespannt.`, src: ["zensus22", "bmv-leerstand"],
       body: rows(o => o.vac, v => pct(v, 1))},
     {h: "Heizung", say: hTop ? `Die meisten Wohnungen heizen ${G1 ? "in " + gName : "hier"} mit ${hTop[0]} (${pct(hTop[1])}).` : "Keine Angaben zur Heizung.",
-      use: "Steigende CO₂-Preise machen Gas und Öl in den kommenden Jahren teurer. Fernwärme und Wärmepumpen sind davon weniger betroffen.",
+      use: (() => { const k = W("co2Korridor"), e = W("ets2Start"); return k ? `Der CO₂-Preis auf Gas und Öl liegt derzeit bei ${k[0]} bis ${k[1]} Euro je Tonne. Ab ${e} gilt der EU-Emissionshandel, dann kann er steigen. Fernwärme und Wärmepumpen sind davon weniger betroffen.` : "Steigende CO₂-Preise machen Gas und Öl teurer."; })(), src: ["zensus22", "co2"],
       body: stack(HG, o => o.heat)},
     {h: "Baujahr", say: yTop ? `Die meisten Wohngebäude wurden ${yTop[0] === "vor 1919" ? "vor 1919" : yTop[0] === "ab 2020" ? "ab 2020" : "zwischen " + yTop[0].replace("–", " und ")} gebaut (${pct(yTop[1])}).` : "Keine Angaben zum Baujahr.",
-      use: pre79 != null ? `${pct(pre79)} der Häuser wurden bis 1978 gebaut, als es kaum Vorgaben zur Wärmedämmung gab. Dort ist der Sanierungsbedarf oft hoch.` : "",
+      use: pre79 != null ? `${pct(pre79)} der Häuser wurden bis 1978 gebaut. Die erste Wärmeschutzverordnung kam ${W("waermeschutzAb") ?? 1977}, davor gab es kaum Vorgaben zur Dämmung. Dort ist der Sanierungsbedarf oft hoch.` : "", src: ["zensus22", "wschv"],
       body: stack(YG, o => o.years)},
     {h: "Wer hier wohnt", say: `Rund ${nf(Math.round(me.pop / 10) * 10)} Menschen in ${nf(me.hh)} Haushalten lebten im Mai 2022 ${where}.${kids != null ? ` ${pct(kids)} sind Kinder und Jugendliche, ${pct(old)} sind 65 oder älter.` : ""}`,
       use: "",
@@ -378,7 +432,10 @@ function render() {
       use: "Viele Eigentümer bedeuten meist eine ruhige, sesshafte Nachbarschaft. Viele Mieter heißen mehr Wechsel, aber auch mehr Wohnungsangebot.",
       body: rows(o => o.own, v => pct(v), "gem")},
   ];
-  $("cards").innerHTML = cards.map(c => `<article class="card"><h3>${esc(c.h)}</h3><p class="say">${esc(c.say)}</p>${c.body}${c.use ? `<p class="use">${esc(c.use)}</p>` : ""}<p class="src">${esc(c.src || "Quelle: Zensus 2022, Stichtag 15. Mai 2022")}</p></article>`).join("");
+  cards.splice(NEW_FIRST ? 0 : 1, 0, since, ...(kauf ? [kauf] : []));
+  if (!G1) cards.find(c => c.h === "Wer hier wohnt").src = ["zensus22", "zensus11"];
+  const badge = c => c.fresh ? `<span class="badge new">${NEW_FIRST ? "Neueste Daten" : "Seit 2022"}</span>` : `<span class="badge">Zensus · Mai 2022</span>`;
+  $("cards").innerHTML = cards.map(c => `<article class="card">${badge(c)}<h3>${esc(c.h)}</h3><p class="say">${esc(c.say)}</p>${c.body}${c.use ? `<p class="use">${esc(c.use)}</p>` : ""}<p class="src">${esc(srcLine(c.src || ["zensus22"]))}</p></article>`).join("");
 }
 
 // ---------------- Teilen ----------------
@@ -433,6 +490,7 @@ function drawMap() {
   fc.features.forEach(f => { if (f.properties.v == null) delete f.properties.v; });
   const color = ["case", ["has", "v"], ["step", ["get", "v"], RAMP[0], ...layer.stops.flatMap((st, i) => [st, RAMP[i + 1]])], "#c8c8c8"];
   if (!map) {
+    maplibregl.setWorkerUrl("vendor/maplibre-gl/maplibre-gl-csp-worker.js");
     map = new maplibregl.Map({container: "map", style: "https://tiles.openfreemap.org/styles/positron", center: [s.lon, s.lat], zoom: zoom(), attributionControl: {compact: true}, cooperativeGestures: matchMedia("(pointer:coarse)").matches});
     map.addControl(new maplibregl.NavigationControl({showCompass: false}), "top-right");
     map.on("load", () => { addLayers(fc, color); });
@@ -469,4 +527,37 @@ if (sPlz && /^\d{5}$/.test(sPlz)) {
     .catch(e => { console.error(e); status("Das hat nicht geklappt: " + e.message, true); });
 } else if (start) { $("q").value = start; $("search").requestSubmit(); }
 gemData().catch(() => status("Die Daten konnten nicht geladen werden. Bitte die Seite über einen Webserver öffnen.", true));
+qData().then(q => {
+  Q = q; if (!q) return;
+  // Datenstand anzeigen und selbst warnen, wenn Hauptdaten ihr zulässiges Alter überschreiten
+  $("stand").innerHTML = ["redx", "gv", "zensus22"].map(k => q.quellen[k]).filter(Boolean)
+    .map(v => `<li><span>${esc(v.name)}</span><b>${esc(monthYear(v.stand))}</b></li>`).join("");
+  const old = Object.values(q.quellen).filter(v => v.rolle === "haupt" && v.maxAlterMonate && monthsSince(v.stand) > v.maxAlterMonate);
+  const due = Object.values(q.werte).filter(v => new Date(v.pruefenBis) < new Date());
+  if (old.length || due.length) {
+    $("stale").hidden = false;
+    $("stale").textContent = old.length
+      ? `Hinweis: ${old.map(v => v.name).join(", ")} ${old.length > 1 ? "sind" : "ist"} älter als vorgesehen. Neuere Daten werden geprüft.`
+      : "Hinweis: Einige Erläuterungswerte werden gerade überprüft.";
+  }
+  if (current) render();
+});
+
+// Tab-Leiste unten auf dem Handy: springt zu den Abschnitten und zeigt, wo man ist
+const TABS = [["ov", "result"], ["map", "mapsec"], ["det", "cards"], ["met", "method"]];
+document.querySelectorAll("#tabbar a").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault();
+  $(a.getAttribute("href").slice(1)).scrollIntoView({behavior: reduce.matches ? "auto" : "smooth", block: "start"});
+}));
+const seen = new Map();
+const tabObs = new IntersectionObserver(es => {
+  es.forEach(e => seen.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
+  let best = null, bv = 0;
+  for (const [, id] of TABS) if ((seen.get(id) || 0) > bv) { bv = seen.get(id); best = id; }
+  if (best) document.querySelectorAll("#tabbar a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + best ? "page" : "false"));
+}, {threshold: [0, .15, .4, .7]});
+TABS.forEach(([, id]) => $(id) && tabObs.observe($(id)));
+
+// Einbettung als iframe: nur die Höhe an die Elternseite melden
+if (window.parent !== window) new ResizeObserver(() => window.parent.postMessage({type: "adress-check:height", height: document.documentElement.scrollHeight}, "*")).observe(document.body);
 }
