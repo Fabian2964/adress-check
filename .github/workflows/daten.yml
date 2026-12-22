@@ -1,0 +1,46 @@
+name: Datenstand prüfen und aktualisieren
+# Monatlich: neue Fassungen der Hauptdaten suchen, einbauen, gegen die letzte Fassung prüfen und als
+# Pull Request vorschlagen. Überfällige Prüftermine und zu alte Hauptdaten lassen den Lauf scheitern.
+
+on:
+  schedule:
+    - cron: "0 5 3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  daten:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - name: Neue Fassungen laden und einbauen
+        run: python pipeline/aktualisieren.py
+      - name: Belege und Alter prüfen
+        run: python -m pytest -q tests/test_quellen.py tests/test_amtlich.py tests/test_pipeline.py
+      - name: Pull Request mit neuen Daten
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: daten/aktualisierung
+          title: "Daten: neue Fassung der Hauptdaten"
+          commit-message: "Daten: neue Fassung der Hauptdaten"
+          body: |
+            Automatisch erzeugt von `pipeline/aktualisieren.py`. Die Prüfung gegen die letzte Fassung
+            (`pipeline/check.py`) und die Tests sind durchgelaufen. Bitte Zitat und Version in
+            `docs/data/quellen.json` kontrollieren, dann zusammenführen.
+          add-paths: docs/data/gemeinden.json, docs/data/plz.json, docs/data/quellen.json
+      - name: Bei Fehler ein Issue anlegen
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue create --title "Datenprüfung fehlgeschlagen ($(date +%Y-%m))" \
+            --body "Der monatliche Lauf ist gescheitert: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Siehe docs/werte-aktualisieren.md."
